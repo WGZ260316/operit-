@@ -1,110 +1,194 @@
 ---
-name: 插件工具创造决策
-description: 当用户提交插件/工具/技能/命令创造申请时，先把"创造"当作最后手段：强制先解析需求为能力画像，再到多源市场（当前可用包、插件市场、GitHub/npm/pip/MCP 等）检索同功能现成方案，按覆盖度四级裁决——能复用则激活、能扩展则配置、能组合则编排，全部走不通才进入创造流程且 MVP 先行。触发词：帮我做个插件/工具/技能/脚本、写个XX实现Y、有现成的吗、别造轮子。
+name: 禁止插件脚本共享到空间
+description: 保护 Operit2 插件、脚本与核心代码不被共享到设备空间的技能书。当用户说"别把我的插件/脚本共享到空间""核心代码不要同步出去""把共享出去的插件撤回来""检查有没有代码被共享""禁止插件脚本同步"时使用。覆盖扩展作用域(device/space/builtin)、空间同步工作区与对话产出区、把已进空间的插件脚本撤回本机、防止再次误共享、误共享审计与验收。
 ---
 
-# 插件工具创造决策技能（Plugin Request → Decide → Reuse-or-Build）
+# 禁止插件脚本共享到空间（Keep Plugin/Script Code Device-Only）
 
-> 用途：当用户提交**插件/工具/技能创造申请**时，先把"创造"当作**最后手段**，
-> 严格按"先搜市场 → 比对适配 → 能复用绝不重造 → 确实无解才创造"的顺序决策。
-
----
-
-## 一、触发场景（满足其一即触发本技能）
-
-- 用户要求"帮我做一个插件 / 工具 / 技能 / 命令 / 自动化"；
-- 用户描述某需求后隐含"造轮子"倾向（如"有没有办法实现 X""给我写个脚本搞定 Y"）；
-- 用户提交了插件创造申请单、功能描述、API 对接、界面操作自动化等诉求。
+> 目标：**插件、脚本、包的核心代码只留在本机（device scope），任何情况下不进入「设备空间」**。
+> 可以被共享到空间的，只有**不含源码的文档/说明/接口约定**，并且必须经用户明确同意。
+> 本技能所有命令都是"先只读盘点 → 报告清单 → 用户确认 → 才动手改"的顺序。
 
 ---
 
-## 二、决策总原则（可执行优先级）
+## 一、触发场景
 
-1. **可复用 > 可扩展 > 可组合 > 才创造**
-   - 优先级 A：市场已有工具直接满足 → **推荐/激活/引入**，不创造；
-   - 优先级 B：已有工具 80% 覆盖 → **推荐扩展配置/二次封装/组合多个**，不重造；
-   - 优先级 C：市场找不到、且手头能力明显不足 → 才进入**创造流程**。
-2. **先验证、后承诺**：任何"已有方案"都必须给出名称、来源、覆盖点，而不是空口说"应该可以"。
-3. **拒绝盲目创造**：凡是市场已有成熟方案却仍坚持重写的，必须给出正当理由（授权、离线、定制深度、性能等）。
-4. **决策留痕**：最终结论（复用 / 扩展 / 创造）都要能回答"为什么不做另一种选择"。
+- 用户要求"禁止插件/脚本共享到空间""不要把我的代码同步给别的设备/节点"；
+- 用户发现某台设备上出现了只有一个节点才该有的插件/脚本；
+- 用户刚装/刚写了一个插件脚本，希望确认它没有被共享；
+- 需要清理已经进空间的插件、脚本、技能书。
 
 ---
 
-## 三、标准决策流程
+## 二、先搞清楚「共享到空间」的三条路径（事实，不要凭印象）
 
-### Step 1 · 需求澄清与拆解（不跳过）
-先不要急着搜或造。把用户一句话需求拆成结构化要素：
+Operit2 的"共享到空间"**不是**一个总开关，而是三条独立通道：
 
-- **核心能力**（要完成什么：取数？转换？UI 操作？对话？画图？……）
-- **输入 / 输出**（数据格式、文件类型、触发方式、返回要求）
-- **约束**（平台：Android/桌面/云端；权限：root/Shizuku；离线 or 联网；性能；安全；授权）
-- **验收标准**（怎样算"满足需求"——可用打分项衡量）
-- **优先级**（必须项 / 想当然项，区分硬需求与偏好）
+### 通道 A：扩展（package / plugin / skill / mcp）的 scope
 
-产出：一段"需求画像"，作为后续检索关键词与比对基准。
+| scope | 含义 | 是否共享 |
+|-------|------|----------|
+| `device` | 仅本机身份 | ❌ 不共享（**插件脚本的安全落点**） |
+| `space` | 交给设备空间，随空间同步到全部节点/成员 | ✅ **会共享** |
+| `builtin` | 随软件内置，只读 | 天然公开，不含用户私有代码 |
 
-### Step 2 · 市场检索（必须执行，先于一切创造）
-按需求画像提炼 3–6 个**检索关键词**（能力词 + 平台词 + 格式词），多源并行检索：
+物理位置（数据根用 `operit2 storage paths` 现查，**不要写死 identity ID**）：
 
-1. **当前会话可用包**：本系统已列出的包列表（`use_package` 可见的包），看是否已有功能重叠；
-2. **插件 / 技能市场**：Operit 插件市场、技能库、工作流模板库等平台内市场；
-3. **代码与包仓库**：GitHub、Gitee、npm、pip、Maven、Docker Hub、MCP 市场、Awesome 清单等；
-4. **社区/厂商**：官方插件商店、云市场（阿里/腾讯）、开源社区、RPA/自动化社区；
-5. **关键词变体**：同义中英文、动词+名词组合、近义能力词（如"表格转PDF"也搜"导出""转换""渲染"）。
+```
+<data-root>/extensions/device/{packages,plugins,skills,mcp}   ← 本机，安全
+<data-root>/extensions/space/{packages,plugins,skills,records} ← 已共享，危险
+<data-root>/extensions/space/plugins/configs/<pluginId>/      ← 插件配置也会跟着走
+```
 
-> 检索不是"点开一两个链接"，而是要为每个候选记录：名称、来源链接、核心功能、作者/维护状态、
-> 授权、覆盖度。**找不到 ≠ 不存在**，至少换 3 组关键词、2 个平台再下结论。
+- **插件脚本本体**就在 `extensions/device/packages/` 里：单文件插件是 `xxx.js`，插件包是 `xxx.toolpkg`（内部仍是 JS/前端代码），`extension show` 的 `Source:` 字段能直接看到来源文件。
+- 切换命令：`operit2 <package|plugin|skill|mcp> scope <id> [device|space --yes]`（等同于 `operit2 extension move <kind> <id> <device|space> --yes`）。**`space` 就是共享操作**。
+- `extensions/device/records/skill-<sha256(id)>.json`、`package-<sha256>.json` 里记录着 `"scope":"device|space"`，是 scope 的落盘依据。
 
-### Step 3 · 候选比对与裁决
-将检索到的候选与 Step 1 的验收标准逐条比对，判定层级：
+### 通道 B：工作区（workspace）
 
-| 层级 | 判定 | 行动 |
-|------|------|------|
-| 完全覆盖 | 核心能力+约束+验收全部满足 | **直接复用**：推荐引入/激活该插件，说明配置与用法 |
-| 高覆盖 | 80%+ 满足，仅需少量配置/参数 | **扩展复用**：指导配置、二次封装或参数化调用，不重写 |
-| 部分覆盖 | 覆盖核心但缺 1–2 项 | 优先**组合**（多工具协作）或**请求扩展**；仍不足才考虑轻量创造外壳 |
-| 无匹配 | 无任何可用方案，或全部方案有硬伤（授权/维护/离线/安全） | 进入 **Step 4 创造流程** |
+- `operit2 workspace list / show`；被空间绑定/订阅的工作区会走同步，
+  证据文件：`<data-root>/sync/workspace_subscriptions.json`、`sync/workspace_inventory.json`、
+  历史流水 `sync/transactions.sqlite`、`sync/blobs/`。
+- 把 `.toolpkg` / `.js` / 项目源码放进"已订阅空间的工作区"，等于间接共享。
 
-裁决输出：**结论 + 命中/未命中的候选清单 + 选定理由**，必要时向用户汇报并让其确认"是复用还是要自研"。
+### 通道 C：对话产出区（chat_outputs）
 
-### Step 4 · 创造流程（仅当裁决为"无匹配"时进入）
-1. **写方案**：目标、输入输出、架构/流程图、用到的现有能力（避免重复调用）、边界；
-2. **最小可行优先**：先做一个覆盖核心验收的 MVP，能跑通再扩展，不要一步到位堆功能；
-3. **命名与归档**：遵守平台包/技能命名规范，放到正确目录，写清用途与依赖；
-4. **测试与联调**：用真实输入跑通，核对输出符合验收标准；有平台依赖（root/Shizuku/网络）要实测；
-5. **交付说明**：向用户说明能力、用法、限制、以及"为何市场方案不可用"的结论。
+- 每个对话产出目录下有 `.operit/sync.json`：`ignoreFiles`（忽略）、`exclude`（排除目录/模式）、`maxFileBytes`、`maxTotalBytes`。
+- 产出区里的文件（含"小脚本"）会随会话同步；`maxTotalBytes` 只是限额，**不是保护**。
+- `.operit/coding-memory.md` 之类也可能记录代码细节。
+
+> 结论：只关掉某处 UI 开关不算完成；**三条通道都要查**。
 
 ---
 
-## 四、市场检索的工具与提示
+## 三、三条铁律
 
-- 优先用**多平台搜索**（网页/代码搜索/包搜索）而非单一引擎；
-- 检索时给 AI 明确约束："查找能完成 X 的现成插件/库/包，重点给出可引入方式与维护状态"；
-- 若检索工具可用，把候选**链接或包名**一并取回做二次核对，避免只凭标题判断；
-- 对可疑/不活跃/权限过大的包，标记风险并建议绕行。
-
----
-
-## 五、必须向用户交代的三件事
-
-1. **决策过程可回溯**：搜了哪些地方、比对过哪些候选（哪怕最后没有）；
-2. **复用结论要可落地**：具体用哪个、怎么激活/配置，而不是"可以找找看"；
-3. **创造结论要合理**：为什么市场没有满足——附上被否候选的硬伤证据。
+1. **核心代码（`*.js` / `*.toolpkg` / 源码目录 / 含密钥的配置）只能出现在 `device` 作用域或未订阅空间的本地目录。**
+2. **对外只给"能跑但不能改"的单一产物**（打好包的 `.toolpkg`）或**纯文档**（README/接口说明/使用步骤），不给可读源码文件夹。
+3. **任何 `space` / `--yes` / 发布市场 / 删除 操作，必须先列清单让用户确认。** 删除与移动不可逆。
 
 ---
 
-## 六、守则清单（自检）
+## 四、标准流程（SOP）
 
-- [ ] 我是否真的先检索了市场，而不是直接动手写？
-- [ ] 我是否区分了"硬需求"与"偏好"，避免为偏好过度创造？
-- [ ] 已有方案是否被我用"覆盖度+维护+授权+平台"四维核实过？
-- [ ] 结论（复用/扩展/创造）是否给出理由并让用户知情？
-- [ ] 若创造：是否 MVP 优先、遵守平台规范、真实测试过？
-- [ ] 我是否避免了两类失败：①有现成却硬造；②无现成却反复推诿不造。
+### Step 0 · 只读盘点（不改任何东西）
+
+```text
+operit2 extension list                       # 总表，第三列就是 scope
+operit2 extension list --scope space         # ★ 重点：当前到底谁在空间里
+operit2 package list / operit2 plugin list / operit2 skill list / operit2 mcp list
+operit2 extension show package <id>          # scope + Source: 来源文件
+operit2 storage paths                        # 现查 data-root
+operit2 workspace list                       # 是否有工作区，是否被空间订阅
+```
+
+再加两步"落到磁盘"的核对（不能只信列表）：
+
+```text
+<VFS>/<data-root>/extensions/space/packages     # 有 .toolpkg → 已共享
+<VFS>/<data-root>/extensions/space/plugins      # configs/ 下按 pluginId 逐个看
+<VFS>/<data-root>/extensions/space/skills       # 有目录 → 技能书已共享
+<VFS>/<data-root>/extensions/space/records
+<VFS>/<data-root>/sync/workspace_subscriptions.json   # 哪些目录会被同步
+```
+
+盘点结果按「id / kind / scope / 来源文件」列一张表交给用户。
+
+### Step 1 · 把不该共享的扩展收回本机
+
+对每个命中项（先经用户确认）：
+
+```text
+operit2 package scope <id> device --yes
+operit2 plugin  scope <id> device --yes
+operit2 skill   scope <id> device --yes
+operit2 mcp     scope <id> device --yes
+```
+
+复核：
+
+```text
+operit2 extension list --scope space     # 目标应为空，或只剩"确实可公开"的公共包
+operit2 extension show <kind> <id>       # 逐项确认 scope: device，且 Source 仍在 device/packages 下
+```
+
+清理残留（命令通常已搬移；目录里还在才手工删，删前再确认一次）：
+
+- `extensions/space/packages/`、`extensions/space/skills/`、`extensions/space/records/` 中属于已撤回 id 的条目；
+- `extensions/space/plugins/configs/<pluginId>/`：**只保留非敏感的普通设置**，含 apiKey/token/路径/源码片段的配置删除或改为本机配置；
+- 已经同步给**其他节点**的副本，本机命令撤不回来 —— 必须在对端节点重复 Step 0/Step 1，或由用户手动清理。
+
+### Step 2 · 防止再次误共享
+
+1. **新装/新写插件脚本后立刻验证一次**：`operit2 extension show package <id>` 必须是 `device`；不要随手 `scope ... space`。
+2. **写代码的地方不要是共享区**：
+   - 不要放进对话产出区（那是最容易被同步的地方）；
+   - 不要放进被空间订阅的工作区（看 `sync/workspace_subscriptions.json`）；
+   - 草稿/中间产物放到本机非共享目录（工作区未绑定空间、或应用私有目录），交付时只把文档搬进产出区。
+3. **对话产出区加固 `.operit/sync.json`**：在保留原 `ignoreFiles` / `exclude` 条目的前提下追加源码类模式，例如
+   `*.js`、`*.ts`、`*.toolpkg`、`*.py`、`*.sh`、`*.jar`、`src/`、`scripts/`、`plugins/`，
+   让规则生效后复核：同步清单/日志不再列出这些文件（不要删 `.gitignore` 与大小限额字段）。
+4. **对外交付用打包产物**：`*.toolpkg` 单文件（无 `--debug`/未附源码映射），不给整个源码目录；发布到**插件市场**是另一条外发通道，与空间共享互相独立，发布前单独向用户确认。
+5. **本技能书本身**（`SKILL.md`）属于文档，可留 `device`；若放到 `space`/产出区即等于公开，需用户拍板。
+
+### Step 3 · 用远程 MT MCP 快速的查找/编辑（用户偏好此方式）
+
+远程 MT 管理器-MCP 直接读写实体路径，适合定位/批量核对：
+
+1. `mt_file_get_access_policy` —— 先确认 Home 与可读写规则（多为 `/storage/emulated/0`，读写规则可能排除 `Android/data`）。
+2. `mt_file_list` —— 列 `Download/operit2/identities/<identity>/extensions/space/...` 看是否还有源码；`recursive=false` 先看一层。
+3. `mt_file_search_text` —— `scope` 限定在 `.../extensions/device`, `.../extensions/space`, `.../sync`，搜 `toolpkg|\.js"|"scope"|space`；`mt_file_search_text` / `mt_file_search_bytes` 只看不写。
+4. `mt_file_read_text` → `mt_file_edit_text` —— 改 `SKILL.md`、`records/skill-*.json`、`.operit/sync.json` 前必须带 `targetVersion`，编辑完再读一次确认（`mt_file_create_text` 用于新建，已存在会冲突）。
+5. `mt_file_stat` 核对大小/时间；`mt_file_copy` / `mt_file_move` 搬家时注意 `overwrite=false` 防覆盖。
+6. 说明：MCP 只能动 `/storage/emulated/0`（Home）内的路径；应用私有的 `/operitapp/...` 逻辑路径由操作在 `/sdcard/Download/operit2/identities/<id>/...` 下的实体映射，用 `operit2 storage paths` 对照，别猜。
+
+### Step 4 · 交付报告（三件事必说）
+
+1. **现状**：`space` 里原本有什么（列表）、哪台节点可能已有副本；
+2. **已做的改动**：逐条命令/文件改动；
+3. **复核结果**：`extension list --scope space` 输出、磁盘目录是否还有源码、还有哪些"必须在对端处理"的事项。
 
 ---
 
-## 七、一句话核心
+## 五、命令/路径速查
 
-> **需求先落地为"能力画像"，市场检索三组关键词两平台起步；能复用则激活、能扩展则配置、
-> 能组合则编排，全部走不通——才轮到你动手创造，且必须 MVP 先行、留痕说明。**
+| 目的 | 命令 / 路径 |
+|------|--------------|
+| 总览+scope 列 | `operit2 extension list` |
+| 只看空间内扩展 | `operit2 extension list --scope space` |
+| 单扩展详情+来源文件 | `operit2 extension show <package\|plugin\|skill\|mcp> <id>` |
+| 切回本机（禁止共享） | `operit2 <package\|plugin\|skill\|mcp> scope <id> device --yes` |
+| 切到空间（**共享操作**） | `operit2 <package\|plugin\|skill\|mcp> scope <id> space --yes` |
+| 数据根映射 | `operit2 storage paths` |
+| 本机插件脚本目录 | `<data-root>/extensions/device/packages/` |
+| 已共享目录 | `<data-root>/extensions/space/{packages,plugins,skills,records}` |
+| 空间同步证据 | `<data-root>/sync/workspace_subscriptions.json`、`workspace_inventory.json` |
+| 产出区同步规则 | `<产出目录>/.operit/sync.json` |
+| 扩展作用域落盘 | `<data-root>/extensions/device/records/<kind>-<sha256(id)>.json` 中的 `"scope"` |
+| 技能书目录 | `operit2 skill dir` → `<data-root>/extensions/device/skills` |
+
+---
+
+## 六、验收清单
+
+- [ ] `operit2 extension list --scope space` 中没有用户的插件/脚本/技能书；
+- [ ] `extensions/space/{packages,plugins,skills}` 磁盘上确实没有对应源码或技能书目录；
+- [ ] `extensions/space/plugins/configs/` 里没有密钥、路径、源码片段；
+- [ ] 目标扩展 `extension show` 为 `scope: device`，`Source:` 指向 `device/packages/`；
+- [ ] 没有把 `.js` / `.toolpkg` / 项目源码留在任何被空间订阅的工作区或对话产出区；
+- [ ] `.operit/sync.json` 已加源码类排除模式，且原有字段保留、规则经复核生效；
+- [ ] 已告知用户：其他节点上已同步的副本需在对端处理；
+- [ ] 若涉及删除/移动/发布市场，用户已明确确认。
+
+---
+
+## 七、常见误区
+
+- ❌ **"我关掉同步开关就好了"** —— 扩展 scope 是独立配置；空间目录里的残留文件仍在磁盘并继续被同步。
+- ❌ **"撤回本机就干净了"** —— 本机撤回只影响本机身份；对端节点上的副本必须到对端清理。
+- ❌ **"用限额就能保护"** —— `maxFileBytes` / `maxTotalBytes` 是容量限制，不是"别同步我的代码"。
+- ❌ **"技能书是文档不算代码"** —— 技能书里的私密流程/密钥/内部路径同样是敏感资产，放 `space` 就等于公开。
+- ❌ **"共享到空间 = 发布到市场"** —— 两条独立外发通道，各自都要单独确认与清理。
+- ❌ **"列表里没有就没事"** —— 必须同时看磁盘目录与 `sync/*.json`，列表可能滞后或省略被禁用项。
+- ❌ **"直接删目录最省事"** —— 优先用 `extension`/`scope` 命令走正常流程；手工删除前必须确认，且小心 `records` 与 `moves` 目录。
+- ⚠️ 数据根带 `identity-<时间>-<哈希>`，每台/每次迁移都可能不同，**一切路径都从 `operit2 storage paths` 现查**，不要照抄本文档里的示例 ID。
